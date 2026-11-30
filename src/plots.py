@@ -1,0 +1,87 @@
+"""Figure 1: PQ, PC, F1* and F1.
+
+Usage: python src/plots.py [--minimal-cleaning] [--hyperplanes | --msmp | --msmp-plus]
+"""
+
+import csv
+import sys
+from collections import defaultdict
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.ticker import FuncFormatter
+
+from evaluate import parse_variant, RESULTS_DIR, results_path
+
+LINE = "#2a78d6"
+INK = "#52514e"
+GRID = "#e1e0d9"
+AXIS = "#c3c2b7"
+
+PANELS = [("pq", "Pair quality"), ("pc", "Pair completeness"),
+          ("f1_star", "F1*-measure"), ("cls_f1", "F1-measure")]
+
+
+def load_curves(variant):
+    keys = ["fraction"] + [k for k, _ in PANELS]
+    by_r = defaultdict(list)
+    with open(results_path("bootstrap_results", variant)) as f:
+        for row in csv.DictReader(f):
+            by_r[int(row["r"])].append({k: float(row[k]) for k in keys})
+    curves = []
+    for r, rows in sorted(by_r.items()):
+        point = {"r": r}
+        for key in keys:
+            values = [row[key] for row in rows]
+            point[key], point[key + "_sd"] = np.mean(values), np.std(values, ddof=1)
+        curves.append(point)
+    return sorted(curves, key=lambda p: p["fraction"])
+
+
+def load_no_lsh_f1(variant):
+    with open(results_path("no_lsh_results", variant)) as f:
+        return np.mean([float(row["f1"]) for row in csv.DictReader(f)])
+
+
+def style(ax, title):
+    ax.set_title(title, color=INK, fontsize=7.5, loc="left")
+    ax.grid(True, color=GRID, linewidth=0.5)
+    ax.set_axisbelow(True)
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    for side in ["left", "bottom"]:
+        ax.spines[side].set_color(AXIS)
+    ax.tick_params(colors=INK, labelsize=6, length=2)
+
+
+def plot_measures(curves, no_lsh, path_stem):
+    x = np.array([p["fraction"] for p in curves])
+
+    fig, axes = plt.subplots(1, 4, figsize=(4.8, 1.55), sharex=True)
+    for ax, (key, title) in zip(axes.flat, PANELS):
+        y = np.array([p[key] for p in curves])
+        sd = np.array([p[key + "_sd"] for p in curves])
+        ax.fill_between(x, np.clip(y - sd, 0, None), y + sd, color=LINE, alpha=0.15, linewidth=0)
+        ax.plot(x, y, color=LINE, linewidth=1.5, marker="o", markersize=2.5)
+        style(ax, title)
+        ax.set_xscale("log")
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.set_ylim(bottom=0)
+
+    f1_ax = axes[-1]
+    f1_ax.axhline(no_lsh, color=INK, linewidth=0.8, linestyle="--")
+    f1_ax.text(x.max(), no_lsh, f"all pairs: {no_lsh:.2f}", color=INK, fontsize=5.5,
+               ha="right", va="bottom")
+    f1_ax.set_ylim(0, max(no_lsh, max(p["cls_f1"] for p in curves)) * 1.15)
+
+    fig.supxlabel("Fraction of comparisons (log scale)", color=INK, fontsize=7, y=0.02)
+    fig.tight_layout(pad=0.3, w_pad=0.6)
+    fig.savefig(RESULTS_DIR / f"{path_stem}.pdf")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    *_, variant = parse_variant(sys.argv[1:])
+    stem = f"measures_vs_fraction_log_{variant}"
+    plot_measures(load_curves(variant), load_no_lsh_f1(variant), stem)
+    print(f"Saved {RESULTS_DIR / stem}.pdf")

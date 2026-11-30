@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+results/*
+!results/*_final.csv
+!results/*_final.pdf
+data/
