@@ -1,6 +1,7 @@
 """Bootstrap evaluation (seeds 100-124).
 
 Usage: python src/evaluate.py [--minimal-cleaning] [--hyperplanes | --msmp | --msmp-plus]
+                              [--no-filter | --no-code-rule]
 """
 
 import csv
@@ -35,6 +36,7 @@ CODE_MIN_LENGTH_GRID = [4, 5, 6]      # minimum code length
 THRESHOLD_GRID = [round(t, 2) for t in np.arange(0.10, 1.0, 0.05)] + [1.01]  # 1.01 = similarity off
 TUNE_FRACTIONS = [0.0025, 0.005, 0.01, 0.02, 0.05]
 F1_TOLERANCE = 0.01   # operating point
+ABLATIONS = {"--no-filter": "nofilter", "--no-code-rule": "nocoderule"}
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
 
 
@@ -172,7 +174,7 @@ def code_blocking(train_cls, test_cls, configs):
     return {"block_code_min_length": n, **measures, "cls_f1": f1}
 
 
-def run_bootstrap(products, seed, method="minhash", with_code_blocking=True):
+def run_bootstrap(products, seed, method="minhash", with_code_blocking=True, ablation=None):
     rng = np.random.default_rng(seed)
     train_idx, test_idx = bootstrap_split(len(products), rng)
     train = [products[i] for i in train_idx]
@@ -180,12 +182,15 @@ def run_bootstrap(products, seed, method="minhash", with_code_blocking=True):
     train_titles = [p["clean_title"] for p in train]
 
     # train
+    configs = [c for c in CONFIGS if not c["code_rule"]] if ablation == "nocoderule" else CONFIGS
     own = tune_shingling(train, seed)
     shingling = lsh_settings(train, method, own, seed)
+    if ablation == "nofilter":
+        shingling = {**shingling, "max_df": 1.0}
     train_curve = lsh_curve(train, shingling, seed)
     train_cls = Classifier(train, own)
-    tuned = {c["r"]: train_cls.tune(c["candidates"], CONFIGS) for c in train_curve}
-    tuned_all = train_cls.tune(all_pairs(len(train)), CONFIGS)
+    tuned = {c["r"]: train_cls.tune(c["candidates"], configs) for c in train_curve}
+    tuned_all = train_cls.tune(all_pairs(len(train)), configs)
     chosen_r = operating_r(train_curve, tuned, tuned_all)
 
     # test
@@ -203,7 +208,7 @@ def run_bootstrap(products, seed, method="minhash", with_code_blocking=True):
             "cls_k": own["k"], "cls_within_words": own["within_words"],
             "curve": test_curve, "chosen_r": chosen_r, "no_lsh_f1": no_lsh_f1,
             "no_lsh_threshold": tuned_all["threshold"], "no_lsh_config": tuned_all["config"],
-            "code_blocking": (code_blocking(train_cls, test_cls, CONFIGS)
+            "code_blocking": (code_blocking(train_cls, test_cls, configs)
                               if with_code_blocking else None)}
 
 
@@ -211,12 +216,14 @@ def parse_variant(args):
     flags = {"--hyperplanes": "hyperplanes", "--msmp": "msmp", "--msmp-plus": "msmp_plus"}
     minimal = "--minimal-cleaning" in args
     methods = [flags[a] for a in args if a in flags]
-    unknown = [a for a in args if a not in flags and a != "--minimal-cleaning"]
-    if unknown or len(methods) > 1:
-        sys.exit(f"Usage: [--minimal-cleaning] [--hyperplanes | --msmp | --msmp-plus]; got {args}")
+    ablations = [ABLATIONS[a] for a in args if a in ABLATIONS]
+    unknown = [a for a in args if a not in flags and a not in ABLATIONS and a != "--minimal-cleaning"]
+    if unknown or len(methods) > 1 or len(ablations) > 1 or (ablations and (methods or minimal)):
+        sys.exit("Usage: [--minimal-cleaning] [--hyperplanes | --msmp | --msmp-plus] "
+                 f"[--no-filter | --no-code-rule]; got {args}")
     method = methods[0] if methods else "minhash"
     variant = ("train" + ("" if method == "minhash" else "_" + method)
-               + ("_mincleaning" if minimal else "") + "_final")
+               + ("_mincleaning" if minimal else "") + "".join("_" + a for a in ablations) + "_final")
     return method, minimal, variant
 
 
@@ -273,13 +280,14 @@ if __name__ == "__main__":
     from summary import print_summary
 
     method, minimal, variant = parse_variant(sys.argv[1:])
-    main_run = method == "minhash" and not minimal
+    ablation = next((ABLATIONS[a] for a in sys.argv[1:] if a in ABLATIONS), None)
+    main_run = method == "minhash" and not minimal and ablation is None
 
     products = (minimal_clean_products if minimal else clean_products)(load_products())
     runs = []
     for seed in range(FIRST_SEED, FIRST_SEED + N_BOOTSTRAPS):
         start = time.perf_counter()
-        run = run_bootstrap(products, seed, method, main_run)
+        run = run_bootstrap(products, seed, method, main_run, ablation)
         runs.append(run)
         print(f"bootstrap {seed}: train {run['n_train']}, test {run['n_test']}, "
               f"LSH {run['lsh']} (k {run['k']}, within words {run['within_words']}, "

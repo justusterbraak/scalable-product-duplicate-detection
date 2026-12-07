@@ -12,7 +12,7 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
 from scipy import stats
 
 from evaluate import RESULTS_DIR, results_path
-from plots import AXIS, GRID, INK
+from plots import AXIS, GRID, INK, load_operating_point, percent
 
 METHODS = [  # variant, label, color, marker
     ("train_final", "Shingles (ours)", "#2a78d6", "o"),
@@ -21,7 +21,7 @@ METHODS = [  # variant, label, color, marker
     ("train_hyperplanes_final", "Shingles, hyperplanes", "#eda100", "D"),
 ]
 ROBUSTNESS = [("train_mincleaning_final", "Shingles, minimal cleaning")]
-REFERENCE_LABEL = "Blocking on shared\nmodel code"
+REFERENCE_LABEL = "Blocking on model\ncodes (no LSH)"
 FRACTIONS = [0.005, 0.01, 0.02, 0.05]
 PAIRED_FRACTIONS = [0.001, 0.002, 0.005, 0.01]
 
@@ -132,36 +132,44 @@ def print_table(variants, reference):
               f"{reference['fraction']:.4f}, PC {reference['pc']:.3f}, F1 {reference['cls_f1']:.3f}")
 
 
-def plot(variants, reference):
-    fig, axes = plt.subplots(1, 2, figsize=(4.8, 1.5), sharex=True)
+def plot(variants, reference, all_pairs):
+    fig, axes = plt.subplots(1, 2, figsize=(4.8, 1.75), sharex=True)
     for ax, (key, title) in zip(axes, [("pc", "Pair completeness"), ("cls_f1", "F1-measure")]):
         for variant, label, color, marker in variants:
             curve = mean_curve(variant)
             ax.plot([p["fraction"] for p in curve], [p[key] for p in curve], color=color,
                     linewidth=1.5, marker=marker, markersize=3, label=label)
+            op = load_operating_point(variant)
+            ax.plot([op["fraction"]], [op[key]], linestyle="none", marker="o", markersize=8,
+                    markerfacecolor="none", markeredgecolor=color, markeredgewidth=1.2)
         if reference:
             ax.plot([reference["fraction"]], [reference[key]], color=INK, linestyle="none",
                     marker="x", markersize=5, markeredgewidth=1.2, label=REFERENCE_LABEL)
-        ax.set_title(title, color=INK, fontsize=7.5, loc="left")
+        ax.set_title(title, color=INK, fontsize=8, loc="left")
         ax.set_xscale("log")
         ax.xaxis.set_major_locator(FixedLocator([1e-4, 1e-3, 1e-2]))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.xaxis.set_major_formatter(FuncFormatter(percent))
         ax.xaxis.set_minor_formatter(NullFormatter())
-        ax.set_ylim(0, 1.02 if key == "pc" else None)
+        ax.set_ylim(0, 1)
+        ax.set_yticks(np.arange(0, 1.01, 0.2))
         ax.grid(True, color=GRID, linewidth=0.5)
         ax.set_axisbelow(True)
         for side in ["top", "right"]:
             ax.spines[side].set_visible(False)
         for side in ["left", "bottom"]:
             ax.spines[side].set_color(AXIS)
-        ax.tick_params(colors=INK, labelsize=6, length=2)
-    axes[1].set_ylim(bottom=0)
-    for ax in axes:
-        ax.set_xlabel("Fraction of comparisons (log)", color=INK, fontsize=6.5)
+        ax.tick_params(colors=INK, labelsize=6.5, length=2)
+    axes[1].axhline(all_pairs, color=INK, linewidth=0.8, linestyle="--")
+    axes[1].annotate("all pairs", (0.02, all_pairs),
+                     xycoords=("axes fraction", "data"), color=INK, fontsize=6, va="bottom")
+    fig.text(0.385, 0.02, "Fraction of comparisons (log scale)", color=INK, fontsize=7.5, ha="center")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="center right", ncol=1, frameon=False, fontsize=6.5,
+    handles.append(plt.Line2D([], [], linestyle="none", marker="o", markersize=8,
+                              markerfacecolor="none", markeredgecolor=INK, markeredgewidth=1.2))
+    labels.append("Operating point")
+    fig.legend(handles, labels, loc="center right", ncol=1, frameon=False, fontsize=7,
                labelcolor=INK)
-    fig.tight_layout(rect=(0, 0, 0.72, 1))  # legend at the side
+    fig.subplots_adjust(left=0.07, right=0.70, bottom=0.21, top=0.88, wspace=0.28)  # legend at the side
     path = RESULTS_DIR / "comparison_lsh_methods_final.pdf"
     fig.savefig(path)
     print(f"Saved {path}")
@@ -175,4 +183,4 @@ if __name__ == "__main__":
     print_tests(variants, print_paired(variants))
     # paper figure without hyperplanes
     plot([m for m in methods if results_path("bootstrap_results", m[0]).exists()
-          and "hyperplanes" not in m[0]], reference)
+          and "hyperplanes" not in m[0]], reference, summary_row(methods[0][0])[0])

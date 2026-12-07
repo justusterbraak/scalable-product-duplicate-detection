@@ -1,6 +1,7 @@
 """Averaged results.
 
 Usage: python src/summary.py [--minimal-cleaning] [--hyperplanes | --msmp | --msmp-plus]
+                             [--no-filter | --no-code-rule]
 """
 
 import csv
