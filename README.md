@@ -54,9 +54,10 @@ src/
   classify.py           duplicate classification and the F1-measure
   evaluate.py           bootstrap evaluation, writes results/*.csv
   summary.py            table of the averaged results, incl. comparison with all pairs
-  plots.py              figures of PQ, PC, F1* and F1 against the fraction of comparisons
-  compare.py            table, figure and paired t-tests (Bonferroni) comparing the LSH methods
-results/                the results of the paper (csv), and the two figures of the paper (pdf)
+  plots.py              figure of PQ, PC, F1* and F1 against the fraction of comparisons
+  compare.py            table and paired t-tests (Bonferroni) comparing the LSH methods
+  scaling.py            candidate pairs on random subsets: fixed vs fractional frequency limit
+results/                the results of the paper (csv), and the figure of the paper (pdf)
 ```
 
 ## Usage
@@ -69,11 +70,12 @@ pip install -r requirements.txt   # and download the data, see Data below
 
 python src/evaluate.py   # bootstrap evaluation of our method, about 30 minutes
 python src/summary.py    # print the averaged results again from results/*.csv
-python src/plots.py      # figure 1 of the paper (PQ, PC, F1* and F1, with the operating point)
-python src/compare.py    # table, paired t-tests and figure 2 (after running every variant)
+python src/plots.py      # figure of the paper: our shingles, MSMP and MSMP+ (after running them)
+python src/compare.py    # table and paired t-tests (after running every variant)
 
 python src/evaluate.py --no-filter      # ablation: LSH without the frequency filter
 python src/evaluate.py --no-code-rule   # ablation: classifier without the model code rule
+python src/scaling.py                  # scaling check of the frequency limit
 ```
 
 The shingle filter and the IDF weights of the test products are counted on the training
@@ -85,7 +87,7 @@ of the options). In all these
 comparisons the classifier is exactly the one of our own method, so only the LSH step differs.
 Adding `--minimal-cleaning` is a robustness check that replaces all cleaning rules by
 lowercasing and removing punctuation. For example, `python src/evaluate.py --msmp` runs the
-MSMP baseline. The same arguments work for `summary.py` and `plots.py`. Results of each variant are saved in separate
+MSMP baseline. The same arguments work for `summary.py`. Results of each variant are saved in separate
 files, for example `results/*_train_final.csv` and `results/*_train_msmp_final.csv`.
 
 Two ablations show what the main parts of our method add. `--no-filter` switches off the
