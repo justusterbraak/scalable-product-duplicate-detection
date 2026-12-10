@@ -1,7 +1,4 @@
-"""Scaling check: candidate pairs on random subsets of the products.
-
-Compares the frequency limit as a fraction (delta = 0.005) with a fixed limit (at most five
-products), for k = 5 across words and m = 600, on 10 random subsets per size.
+"""Scaling check of the frequency limit.
 
 Usage: python src/scaling.py
 """

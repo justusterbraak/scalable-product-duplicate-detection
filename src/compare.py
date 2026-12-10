@@ -1,4 +1,4 @@
-"""Comparison of the LSH methods: table and paired t-tests.
+"""Table and paired t-tests.
 
 Usage: python src/compare.py
 """

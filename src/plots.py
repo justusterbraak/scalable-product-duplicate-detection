@@ -1,4 +1,4 @@
-"""Figure 1: PQ, PC, F1* and F1 of our shingles and the MSMP and MSMP+ model words.
+"""Figure of the paper.
 
 Usage: python src/plots.py
 """
@@ -85,7 +85,7 @@ def plot_measures():
     for ax, (key, title) in zip(axes.flat, PANELS):
         for variant, label, color, marker in METHODS:
             if variant != ours and key not in ("pc", "cls_f1"):
-                continue   # their mean PQ per r mixes bootstraps with very different filters
+                continue   # only PC and F1 for MSMP and MSMP+
             x = np.array([p["fraction"] for p in curves[variant]])
             y = np.array([p[key] for p in curves[variant]])
             if variant == ours:   # band of one standard deviation
@@ -104,7 +104,7 @@ def plot_measures():
             ax.set_ylim(bottom=0)
         style(ax, title)
 
-    # upper limit of PC (r = 1: every pair with a shared kept shingle) and F1 of all pairs
+    # PC limit and F1 of all pairs
     limit = max(p["pc"] for p in curves[ours])
     all_pairs = load_no_lsh_f1(ours)
     for ax, value, text in [(axes[0, 1], limit, f"limit {limit:.2f}"),
