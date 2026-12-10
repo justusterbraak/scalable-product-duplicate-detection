@@ -4,20 +4,26 @@ Code for my paper for the course Text Mining and Recommender Systems (Erasmus Un
 Rotterdam). The goal is to find duplicate TVs across four web shops without comparing every
 pair of products. LSH selects candidate pairs, and only those pairs are classified.
 
-## Method
+## Method in short
 
-1. Clean the titles: lowercase, write units the same way (inch, hz), remove shop names and
-   punctuation.
-2. Turn each title into a set of character shingles. Shingles that occur in too many products
-   are removed.
-3. Minhash each set with 600 hash functions (own code).
-4. Split the signatures into b bands of r rows. Products that share a band become a candidate
-   pair (own code).
-5. Classify the candidate pairs with a shop rule, a model code rule and a similarity threshold.
-6. Evaluate with 25 bootstraps. The parameters are tuned on the training products and the
-   results are computed on the test products.
+1. Cleaning: lowercase titles, unify units (inches and " become inch, hertz becomes hz),
+   remove shop names and punctuation.
+2. Representation: every product is the set of character k-shingles of its title. Shingles
+   that occur in too many products are dropped (the frequency limit). The shingle length,
+   whether shingles may cross words and the frequency limit are tuned per bootstrap (mostly
+   k = 5 across words, limit 0.005).
+3. Minhashing (own code): 600 hash functions h(x) = (a x + b) mod p turn each set into a
+   signature. The share of equal values estimates the Jaccard similarity.
+4. LSH (own code): the signatures are cut into b bands of r rows. Products that share a band
+   become a candidate pair.
+5. Classification: pairs from the same shop are never duplicates. If both titles contain a
+   model code, the pair is a duplicate only when the codes match. Otherwise the title
+   similarity (Jaccard or TF-IDF cosine) must be above a threshold.
+6. Evaluation: 25 bootstraps (seeds 100-124). The filter, the classifier, the threshold and
+   the number of bands are tuned on the training products. PQ, PC, F1* and F1 are computed
+   on the test products.
 
-The modelID is only used to check the results, not to find duplicates.
+The model ID is only used to check the results, never to find duplicates.
 
 ## Files
 
